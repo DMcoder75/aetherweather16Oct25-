@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge.jsx'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 
-function ForecastPage({ weatherData, loading, location }) {
+function ForecastPage({ weatherData, loading, location, pageParams }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -36,7 +36,11 @@ function ForecastPage({ weatherData, loading, location }) {
   }
 
   // Prepare hourly chart data (next 24 hours)
-  const hourlyChartData = weatherData.hourly.time.slice(0, 24).map((time, index) => ({
+  const selectedDayIndex = pageParams.dayIndex || 0;
+  const startHourIndex = selectedDayIndex * 24;
+  const endHourIndex = startHourIndex + 24;
+
+  const hourlyChartData = weatherData.hourly.time.slice(startHourIndex, endHourIndex).map((time, index) => ({
     time: new Date(time).toLocaleTimeString('en-US', { hour: '2-digit' }),
     temp: weatherData.hourly.temperature_2m[index],
     precip: weatherData.hourly.precipitation_probability[index]
@@ -50,11 +54,11 @@ function ForecastPage({ weatherData, loading, location }) {
     >
       {/* Page Header */}
       <div className="flex items-center gap-3">
-        <div className="p-3 rounded-lg bg-gradient-to-br from-purple-600 to-red-600">
+        <div className="p-3 rounded-lg bg-primary/80">
           <Calendar className="w-6 h-6" />
         </div>
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-red-400 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-bold text-primary">
             Detailed Forecast
           </h1>
           <p className="text-sm text-muted-foreground">{location}</p>
@@ -62,7 +66,7 @@ function ForecastPage({ weatherData, loading, location }) {
       </div>
 
       {/* Hourly Temperature Chart */}
-      <Card className="border-purple-500/30">
+      <Card className="border-primary/30 bg-card/80 backdrop-blur-sm">
         <CardHeader>
           <div className="flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-purple-400" />
@@ -120,7 +124,7 @@ function ForecastPage({ weatherData, loading, location }) {
       </Card>
 
       {/* Hourly Forecast */}
-      <Card className="border-purple-500/30">
+      <Card className="border-primary/30 bg-card/80 backdrop-blur-sm">
         <CardHeader>
           <div className="flex items-center gap-2">
             <Clock className="w-5 h-5 text-purple-400" />
@@ -142,7 +146,7 @@ function ForecastPage({ weatherData, loading, location }) {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.02 }}
-                  className="p-3 rounded-lg bg-gradient-to-br from-purple-950/30 to-red-950/20 border border-purple-500/20 text-center"
+                  className="p-3 rounded-lg bg-background/50 border border-primary/20 text-center"
                 >
                   <div className="text-xs text-muted-foreground mb-2">{hour}</div>
                   <div className="flex justify-center mb-2">
@@ -163,7 +167,7 @@ function ForecastPage({ weatherData, loading, location }) {
       </Card>
 
       {/* 14-Day Forecast */}
-      <Card className="border-purple-500/30">
+      <Card className="border-primary/30 bg-card/80 backdrop-blur-sm">
         <CardHeader>
           <div className="flex items-center gap-2">
             <Calendar className="w-5 h-5 text-purple-400" />

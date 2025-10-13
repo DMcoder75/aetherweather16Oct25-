@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import React, { useState, useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Home, Brain, Radar, Calendar, AlertTriangle, Layers, Menu, X, MapPin, Search, Sparkles } from 'lucide-react'
+import { Home, Brain, Radar, Calendar, AlertTriangle, Layers, Menu, X, MapPin, Search, Sparkles, LogOut, User, LogIn } from 'lucide-react'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
 import { Badge } from '@/components/ui/badge.jsx'
@@ -13,14 +13,23 @@ import LiveRadarPage from './pages/LiveRadarPage.jsx'
 import ForecastPage from './pages/ForecastPage.jsx'
 import AlertsPage from './pages/AlertsPage.jsx'
 import Atmosphere3DPage from './pages/Atmosphere3DPage.jsx'
+import AuthPage from './pages/AuthPage.jsx'
 
-function App() {
+// Supabase Integration
+import { SupabaseProvider, useSupabase } from './context/SupabaseContext.jsx'
+import { signOutUser } from './lib/authHelpers.js'
+
+function AppContent() {
+  const { currentUser, loadingUser, setAppUserId, setCurrentUser } = useSupabase()
+
   const [currentPage, setCurrentPage] = useState('home')
   const [menuOpen, setMenuOpen] = useState(false)
   const [location, setLocation] = useState('London')
   const [searchInput, setSearchInput] = useState('')
   const [weatherData, setWeatherData] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [loadingWeather, setLoadingWeather] = useState(true)
+  const [pageParams, setPageParams] = useState({})
+  const [showAuthPage, setShowAuthPage] = useState(false)
 
   const pages = [
     { id: 'home', name: 'Home', icon: Home, component: HomePage },
@@ -35,7 +44,7 @@ function App() {
 
   // Fetch weather data
   const fetchWeather = async (city) => {
-    setLoading(true)
+    setLoadingWeather(true)
     try {
       // Geocoding
       const geoResponse = await fetch(
@@ -68,13 +77,16 @@ function App() {
       console.error('Error fetching weather:', error)
       setWeatherData(null)
     } finally {
-      setLoading(false)
+      setLoadingWeather(false)
     }
   }
 
   useEffect(() => {
-    fetchWeather(location)
-  }, [location])
+    // Fetch weather data on initial load, regardless of user login status
+    const defaultLocation = currentUser?.default_location || 'London'
+    setLocation(defaultLocation)
+    fetchWeather(defaultLocation)
+  }, [currentUser])
 
   const handleSearch = (e) => {
     e.preventDefault()
@@ -85,35 +97,73 @@ function App() {
     }
   }
 
-  const navigateTo = (pageId) => {
+  const navigateTo = (pageId, params = {}) => {
     setCurrentPage(pageId)
     setMenuOpen(false)
+    setPageParams(params)
+  }
+
+  const handleLogout = async () => {
+    try {
+      await signOutUser()
+      setCurrentUser(null)
+      setAppUserId(null)
+      setShowAuthPage(false)
+    } catch (error) {
+      console.error('Error logging out:', error)
+    }
+  }
+
+  const handleLoginSuccess = (user) => {
+    setCurrentUser(user)
+    setAppUserId(user.id)
+    setShowAuthPage(false)
+    setMenuOpen(false)
+  }
+
+  // Show loading screen
+  if (loadingUser) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
+        <div className="flex flex-col items-center gap-4">
+          <motion.div
+            animate={{ rotate: 360 }}
+            transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
+          >
+            <Sparkles className="w-12 h-12 text-primary" />
+          </motion.div>
+          <p className="text-muted-foreground">Loading Aether...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // Show auth page if requested
+  if (showAuthPage) {
+    return <AuthPage setCurrentUser={handleLoginSuccess} setAppUserId={setAppUserId} onClose={() => setShowAuthPage(false)} />
   }
 
   return (
     <div className="min-h-screen relative overflow-hidden">
-      {/* Animated Background */}
-      <div className="fixed inset-0 -z-10">
-        <div className="absolute inset-0 bg-gradient-to-br from-purple-950 via-purple-900 to-red-950"></div>
-        <motion.div
-          className="absolute inset-0 opacity-30"
-          animate={{
-            backgroundPosition: ['0% 0%', '100% 100%'],
-          }}
-          transition={{
-            duration: 20,
-            repeat: Infinity,
-            repeatType: 'reverse',
-          }}
-          style={{
-            backgroundImage: 'radial-gradient(circle at 20% 50%, rgba(120, 0, 255, 0.3) 0%, transparent 50%), radial-gradient(circle at 80% 80%, rgba(255, 0, 100, 0.3) 0%, transparent 50%)',
-            backgroundSize: '100% 100%',
-          }}
-        />
-      </div>
+          <div className="fixed inset-0 -z-10 bg-background">
+            {/* Layered transparent overlays for depth and color play */}
+            <motion.div
+              className="absolute inset-0"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.2 }}
+              transition={{ duration: 2 }}
+              style={{ backgroundColor: 'var(--primary)' }}
+            />
+            <motion.div
+              className="absolute inset-0"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.1 }}
+              transition={{ duration: 3, delay: 0.5 }}
+              style={{ backgroundColor: 'var(--accent)' }}
+            />
+          </div>
 
-      {/* Header */}
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-background/80 border-b border-purple-500/30">
+      <header className="sticky top-0 z-40 backdrop-blur-xl bg-background/80 border-b border-primary/30">
         <div className="container mx-auto px-4 py-3">
           <div className="flex items-center justify-between gap-4">
             {/* Logo */}
@@ -132,15 +182,16 @@ function App() {
                     repeat: Infinity,
                     ease: 'linear',
                   }}
-                  className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-red-500 p-0.5"
                 >
-                  <div className="w-full h-full rounded-full bg-background flex items-center justify-center">
-                    <Sparkles className="w-5 h-5 text-purple-400" />
+                  <div className="w-10 h-10 rounded-full bg-primary/80 p-0.5">
+                    <div className="w-full h-full rounded-full bg-background flex items-center justify-center">
+                      <Sparkles className="w-5 h-5 text-primary" />
+                    </div>
                   </div>
                 </motion.div>
               </div>
               <div>
-                <h1 className="text-xl font-bold bg-gradient-to-r from-purple-400 via-pink-400 to-red-400 bg-clip-text text-transparent">
+                <h1 className="text-xl font-bold text-primary">
                   Aether
                 </h1>
                 <p className="text-[10px] text-muted-foreground">by NeoDalsi AI</p>
@@ -159,7 +210,7 @@ function App() {
                   className="pl-10 bg-card/50 border-purple-500/30"
                 />
               </div>
-              <Button type="submit" size="icon" className="bg-gradient-to-r from-purple-600 to-red-600 hover:from-purple-700 hover:to-red-700">
+              <Button type="submit" size="icon" className="bg-primary hover:bg-primary/80">
                 <Search className="w-4 h-4" />
               </Button>
             </form>
@@ -187,7 +238,7 @@ function App() {
                 className="pl-10 bg-card/50 border-purple-500/30"
               />
             </div>
-            <Button type="submit" size="icon" className="bg-gradient-to-r from-purple-600 to-red-600">
+            <Button type="submit" size="icon" className="bg-primary hover:bg-primary/80">
               <Search className="w-4 h-4" />
             </Button>
           </form>
@@ -210,7 +261,7 @@ function App() {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed right-0 top-0 bottom-0 w-80 bg-card border-l border-purple-500/30 z-50 overflow-y-auto"
+              className="fixed right-0 top-0 bottom-0 w-80 bg-card border-l border-primary/30 z-50 overflow-y-auto"
             >
               <div className="p-6">
                 <div className="flex items-center justify-between mb-6">
@@ -219,6 +270,48 @@ function App() {
                     <X className="w-5 h-5" />
                   </Button>
                 </div>
+
+                {/* User Profile Section or Login Button */}
+                {currentUser ? (
+                  <div className="mb-6 p-4 rounded-lg bg-primary/10 border border-primary/30">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
+                        <User className="w-5 h-5 text-primary" />
+                      </div>
+                      <div className="flex-1">
+                        <p className="font-semibold text-sm">{currentUser.full_name || 'User'}</p>
+                        <p className="text-xs text-muted-foreground">{currentUser.email}</p>
+                        {!currentUser.email_verified && (
+                          <Badge variant="outline" className="mt-1 text-[10px] border-yellow-500/50 text-yellow-500">
+                            Email not verified
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    <Button
+                      onClick={handleLogout}
+                      variant="outline"
+                      size="sm"
+                      className="w-full border-primary/30 hover:bg-primary/20"
+                    >
+                      <LogOut className="w-4 h-4 mr-2" />
+                      Sign Out
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="mb-6">
+                    <Button
+                      onClick={() => setShowAuthPage(true)}
+                      className="w-full bg-primary hover:bg-primary/80"
+                    >
+                      <LogIn className="w-4 h-4 mr-2" />
+                      Sign In / Sign Up
+                    </Button>
+                    <p className="text-xs text-center text-muted-foreground mt-2">
+                      Sign in to save preferences and access personalized features
+                    </p>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   {pages.map((page, index) => {
@@ -234,8 +327,8 @@ function App() {
                         onClick={() => navigateTo(page.id)}
                         className={`w-full flex items-center gap-3 p-4 rounded-lg transition-all ${
                           isActive
-                            ? 'bg-gradient-to-r from-purple-600 to-red-600 text-white shadow-lg shadow-purple-500/50'
-                            : 'bg-card hover:bg-purple-500/10 border border-purple-500/20'
+                            ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/50'
+                            : 'bg-card hover:bg-primary/10 border border-primary/20'
                         }`}
                       >
                         <Icon className="w-5 h-5" />
@@ -252,12 +345,12 @@ function App() {
                 </div>
 
                 {/* Footer in menu */}
-                <div className="mt-8 pt-6 border-t border-purple-500/20">
+                <div className="mt-8 pt-6 border-t border-primary/20">
                   <p className="text-sm text-center text-muted-foreground">
-                    Powered by <span className="text-purple-400 font-semibold">NeoDalsi AI</span>
+                    Powered by <span className="text-primary font-semibold">NeoDalsi AI</span>
                   </p>
                   <p className="text-xs text-center text-muted-foreground mt-1">
-                    <a href="https://www.neodalsi.com" target="_blank" rel="noopener noreferrer" className="hover:text-purple-400 transition-colors">
+                    <a href="https://www.neodalsi.com" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
                       www.neodalsi.com
                     </a>
                   </p>
@@ -280,13 +373,25 @@ function App() {
           >
             <CurrentPageComponent 
               weatherData={weatherData} 
-              loading={loading}
+              loading={loadingWeather}
               location={location}
+              coordinates={weatherData ? { latitude: weatherData.latitude, longitude: weatherData.longitude } : null}
+              navigateTo={navigateTo}
+              pageParams={pageParams}
+              currentUser={currentUser}
             />
           </motion.div>
         </AnimatePresence>
       </main>
     </div>
+  )
+}
+
+function App() {
+  return (
+    <SupabaseProvider>
+      <AppContent />
+    </SupabaseProvider>
   )
 }
 

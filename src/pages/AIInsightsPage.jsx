@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Brain, Sparkles, TrendingUp, AlertTriangle, Loader2, Zap } from 'lucide-react'
+import { Brain, Sparkles, TrendingUp, AlertTriangle, Loader2, Zap, Thermometer, Droplets, Wind, Cloud } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.jsx'
 import { Button } from '@/components/ui/button.jsx'
 import { Badge } from '@/components/ui/badge.jsx'
+import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import { dalsiaiGenerateText } from '../lib/dalsiApi.js'
 
 function AIInsightsPage({ weatherData, loading, location }) {
@@ -11,15 +12,17 @@ function AIInsightsPage({ weatherData, loading, location }) {
   const [aiLoading, setAiLoading] = useState(false)
   const [detailedAnalysis, setDetailedAnalysis] = useState('')
   const [rapidChanges, setRapidChanges] = useState([])
+  const [hourlyTrendData, setHourlyTrendData] = useState([])
 
   useEffect(() => {
     if (weatherData) {
       generateQuickInsight()
       detectRapidChanges()
+      prepareHourlyTrendData()
     }
   }, [weatherData])
 
-  const generateQuickInsight = async () => {
+  const generateQuickInsight = () => {
     if (!weatherData) return
 
     const { current, daily } = weatherData
@@ -64,6 +67,7 @@ function AIInsightsPage({ weatherData, loading, location }) {
           type: 'temperature',
           description: `Rapid ${hourly.temperature_2m[i] > hourly.temperature_2m[i - 1] ? 'rise' : 'drop'} of ${tempChange.toFixed(1)}°C`,
           severity: tempChange > 10 ? 'severe' : 'moderate',
+          severityValue: tempChange > 10 ? 2 : 1,
           time: new Date(hourly.time[i]).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
         })
       }
@@ -74,12 +78,26 @@ function AIInsightsPage({ weatherData, loading, location }) {
           type: 'precipitation',
           description: `Precipitation probability ${hourly.precipitation_probability[i] > hourly.precipitation_probability[i - 1] ? 'increasing' : 'decreasing'} by ${precipChange}%`,
           severity: hourly.precipitation_probability[i] > 70 ? 'moderate' : 'normal',
+          severityValue: hourly.precipitation_probability[i] > 70 ? 1 : 0,
           time: new Date(hourly.time[i]).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
         })
       }
     }
 
     setRapidChanges(changes.slice(0, 5))
+  }
+
+  const prepareHourlyTrendData = () => {
+    if (!weatherData) return
+    const { hourly } = weatherData
+    const data = hourly.time.slice(0, 24).map((time, index) => ({
+      name: new Date(time).toLocaleTimeString('en-US', { hour: '2-digit' }),
+      Temperature: hourly.temperature_2m[index],
+      Precipitation: hourly.precipitation_probability[index],
+      WindSpeed: hourly.wind_speed_10m[index],
+      CloudCover: hourly.cloud_cover[index]
+    }))
+    setHourlyTrendData(data)
   }
 
   const generateDetailedAnalysis = async () => {
@@ -132,7 +150,7 @@ Provide:
         <motion.div
           animate={{ rotate: 360 }}
           transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-          className="w-16 h-16 border-4 border-purple-500 border-t-transparent rounded-full"
+          className="w-16 h-16 border-4 border-primary border-t-transparent rounded-full"
         />
       </div>
     )
@@ -140,9 +158,12 @@ Provide:
 
   if (!weatherData) {
     return (
-      <Card className="max-w-md mx-auto border-red-500/30">
+      <Card className="max-w-md mx-auto border-accent/30 bg-card/80 backdrop-blur-sm">
         <CardHeader>
-          <CardTitle>No Weather Data</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <AlertCircle className="w-5 h-5 text-accent" />
+            Location Not Found
+          </CardTitle>
           <CardDescription>Please search for a location first</CardDescription>
         </CardHeader>
       </Card>
@@ -157,11 +178,11 @@ Provide:
     >
       {/* Page Header */}
       <div className="flex items-center gap-3">
-        <div className="p-3 rounded-lg bg-gradient-to-br from-purple-600 to-red-600">
+        <div className="p-3 rounded-lg bg-primary/80">
           <Brain className="w-6 h-6" />
         </div>
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-red-400 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-bold text-primary">
             AI Weather Insights
           </h1>
           <p className="text-sm text-muted-foreground">Powered by DalSi AI</p>
@@ -169,10 +190,10 @@ Provide:
       </div>
 
       {/* Quick AI Insight */}
-      <Card className="border-purple-500/50 bg-gradient-to-br from-card to-purple-950/20">
+      <Card className="border-primary/50 bg-card/80 backdrop-blur-sm">
         <CardHeader>
           <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-purple-400" />
+            <Sparkles className="w-5 h-5 text-primary" />
             <CardTitle>Current Conditions Analysis</CardTitle>
           </div>
         </CardHeader>
@@ -180,44 +201,83 @@ Provide:
           <motion.p
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="text-sm leading-relaxed text-purple-100"
+            className="text-sm leading-relaxed text-foreground"
           >
             {aiInsight}
           </motion.p>
         </CardContent>
       </Card>
 
-      {/* Rapid Weather Changes */}
-      {rapidChanges.length > 0 && (
-        <Card className="border-red-500/50 bg-gradient-to-br from-card to-red-950/20">
+      {/* Hourly Trends Visualization */}
+      {hourlyTrendData.length > 0 && (
+        <Card className="border-primary/30 bg-card/80 backdrop-blur-sm">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Zap className="w-5 h-5 text-red-400" />
+              <TrendingUp className="w-5 h-5 text-primary" />
+              <CardTitle>Next 24-Hour Trends</CardTitle>
+            </div>
+            <CardDescription>Temperature, Precipitation, Wind, and Cloud Cover</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <LineChart data={hourlyTrendData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--primary-rgb-02)" />
+                <XAxis dataKey="name" stroke="var(--primary-rgb-05)" style={{ fontSize: '10px' }} />
+                <YAxis yAxisId="left" stroke="var(--primary-rgb-05)" style={{ fontSize: '10px' }} label={{ value: 'Temp (°C)', angle: -90, position: 'insideLeft', fill: 'var(--primary-rgb-07)' }} />
+                <YAxis yAxisId="right" orientation="right" stroke="var(--accent-rgb-05)" style={{ fontSize: '10px' }} label={{ value: 'Precip (%)', angle: 90, position: 'insideRight', fill: 'var(--accent-rgb-07)' }} />
+                <Tooltip contentStyle={{ backgroundColor: 'var(--card-background-rgb-09)', border: '1px solid var(--primary-rgb-03)', borderRadius: '8px' }} />
+                <Legend />
+                <Line yAxisId="left" type="monotone" dataKey="Temperature" stroke="var(--primary)" strokeWidth={2} dot={{ fill: 'var(--primary)' }} activeDot={{ r: 8 }} />
+                <Line yAxisId="right" type="monotone" dataKey="Precipitation" stroke="var(--accent)" strokeWidth={2} dot={{ fill: 'var(--accent)' }} activeDot={{ r: 8 }} />
+                <Line yAxisId="left" type="monotone" dataKey="WindSpeed" stroke="var(--muted-foreground)" strokeWidth={1} dot={false} name="Wind (km/h)" />
+                <Line yAxisId="left" type="monotone" dataKey="CloudCover" stroke="var(--foreground-rgb-05)" strokeWidth={1} dot={false} name="Cloud Cover (%)" />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Rapid Weather Changes */}
+      {rapidChanges.length > 0 && (
+        <Card className="border-accent/50 bg-card/80 backdrop-blur-sm">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Zap className="w-5 h-5 text-accent" />
               <CardTitle>Rapid Weather Changes Detected</CardTitle>
             </div>
             <CardDescription>Significant changes expected in the next 24 hours</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
+            <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={rapidChanges} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--primary-rgb-02)" />
+                <XAxis dataKey="time" stroke="var(--primary-rgb-05)" style={{ fontSize: '10px' }} />
+                <YAxis stroke="var(--primary-rgb-05)" style={{ fontSize: '10px' }} label={{ value: 'Severity', angle: -90, position: 'insideLeft', fill: 'var(--primary-rgb-07)' }} />
+                <Tooltip contentStyle={{ backgroundColor: 'var(--card-background-rgb-09)', border: '1px solid var(--primary-rgb-03)', borderRadius: '8px' }} />
+                <Legend />
+                <Bar dataKey="severityValue" fill="var(--accent)" name="Severity" />
+              </BarChart>
+            </ResponsiveContainer>
+            <div className="space-y-3 mt-4">
               {rapidChanges.map((change, index) => (
                 <motion.div
                   key={index}
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: index * 0.1 }}
-                  className="flex items-start gap-3 p-3 rounded-lg bg-gradient-to-r from-purple-950/30 to-red-950/30 border border-purple-500/20"
+                  className="flex items-start gap-3 p-3 rounded-lg bg-background/50 border border-primary/20"
                 >
-                  <AlertTriangle className={`w-5 h-5 mt-0.5 ${change.severity === 'severe' ? 'text-red-400' : 'text-purple-400'}`} />
+                  <AlertTriangle className={`w-5 h-5 mt-0.5 ${change.severity === 'severe' ? 'text-accent' : 'text-primary'}`} />
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <Badge variant="outline" className="border-purple-500/30 text-purple-300 text-xs">
+                      <Badge variant="outline" className="border-primary/30 text-primary text-xs">
                         {change.time}
                       </Badge>
-                      <Badge variant="outline" className={`text-xs ${change.severity === 'severe' ? 'border-red-500/30 text-red-300' : 'border-purple-500/30 text-purple-300'}`}>
+                      <Badge variant="outline" className={`text-xs ${change.severity === 'severe' ? 'border-accent/30 text-accent' : 'border-primary/30 text-primary'}`}>
                         {change.type}
                       </Badge>
                     </div>
-                    <p className="text-sm text-purple-100">{change.description}</p>
+                    <p className="text-sm text-foreground">{change.description}</p>
                   </div>
                 </motion.div>
               ))}
@@ -227,12 +287,12 @@ Provide:
       )}
 
       {/* Detailed AI Analysis */}
-      <Card className="border-purple-500/30">
+      <Card className="border-primary/30 bg-card/80 backdrop-blur-sm">
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-purple-400" />
+                <Brain className="w-5 h-5 text-primary" />
                 <CardTitle>Deep Weather Analysis</CardTitle>
               </div>
               <CardDescription>Get comprehensive AI-powered meteorological insights</CardDescription>
@@ -240,7 +300,7 @@ Provide:
             <Button
               onClick={generateDetailedAnalysis}
               disabled={aiLoading}
-              className="bg-gradient-to-r from-purple-600 to-red-600 hover:from-purple-700 hover:to-red-700"
+              className="bg-primary hover:bg-primary/80"
             >
               {aiLoading ? (
                 <>
@@ -249,7 +309,7 @@ Provide:
                 </>
               ) : (
                 <>
-                  <Brain className="w-4 h-4 mr-2" />
+                  <Sparkles className="w-4 h-4 mr-2" />
                   Generate Analysis
                 </>
               )}
@@ -261,9 +321,9 @@ Provide:
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="p-4 rounded-lg bg-gradient-to-br from-purple-950/30 to-red-950/20 border border-purple-500/20"
+              className="p-4 rounded-lg bg-background/50 border border-primary/20"
             >
-              <p className="text-sm leading-relaxed whitespace-pre-wrap text-purple-100">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">
                 {detailedAnalysis}
               </p>
             </motion.div>
