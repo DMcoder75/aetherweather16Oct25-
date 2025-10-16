@@ -23,7 +23,15 @@ export async function dalsiaiGenerateText(message, maxLength = 200) {
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      const errorText = await response.text();
+      console.error('DalSi AI error response:', {
+        status: response.status,
+        statusText: response.statusText,
+        body: errorText,
+        endpoint: response.url,
+        payload
+      });
+      throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
     }
 
     return await response.json();
@@ -53,7 +61,15 @@ export async function dalsiaiStreamText(message, maxLength = 200, onToken, onCom
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      const errorText = await response.text();
+      console.error('DalSi AI error response:', {
+        status: response.status,
+        statusText: response.statusText,
+        body: errorText,
+        endpoint: response.url,
+        payload
+      });
+      throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
     }
 
     const reader = response.body.getReader();
@@ -61,7 +77,11 @@ export async function dalsiaiStreamText(message, maxLength = 200, onToken, onCom
 
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        // Flush any remaining bytes in the decoder
+        decoder.decode(new Uint8Array(), { stream: false });
+        break;
+      }
 
       const chunk = decoder.decode(value, { stream: true });
       const lines = chunk.split('\n');
@@ -114,7 +134,15 @@ export async function dalsiaiviGenerateMultimodal(message, imageDataUrl = null, 
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      const errorText = await response.text();
+      console.error('DalSi AI error response:', {
+        status: response.status,
+        statusText: response.statusText,
+        body: errorText,
+        endpoint: response.url,
+        payload
+      });
+      throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
     }
 
     return await response.json();
@@ -149,7 +177,15 @@ export async function dalsiaiviStreamMultimodal(message, imageDataUrl = null, ma
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      const errorText = await response.text();
+      console.error('DalSi AI error response:', {
+        status: response.status,
+        statusText: response.statusText,
+        body: errorText,
+        endpoint: response.url,
+        payload
+      });
+      throw new Error(`HTTP error! status: ${response.status}, body: ${errorText}`);
     }
 
     const reader = response.body.getReader();
@@ -157,7 +193,11 @@ export async function dalsiaiviStreamMultimodal(message, imageDataUrl = null, ma
 
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        // Flush any remaining bytes in the decoder
+        decoder.decode(new Uint8Array(), { stream: false });
+        break;
+      }
 
       const chunk = decoder.decode(value, { stream: true });
       const lines = chunk.split('\n');

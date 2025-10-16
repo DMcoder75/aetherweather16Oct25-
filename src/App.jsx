@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Home, Brain, Radar, Calendar, AlertTriangle, Layers, Menu, X, MapPin, Search, Sparkles, LogOut, User, LogIn } from 'lucide-react'
+import { Home, Brain, Radar, Calendar, AlertTriangle, Layers, Menu, X, MapPin, Search, Sparkles, LogOut, User, LogIn, BarChart3 } from 'lucide-react'
 import { Button } from '@/components/ui/button.jsx'
 import { Input } from '@/components/ui/input.jsx'
 import { Badge } from '@/components/ui/badge.jsx'
@@ -13,11 +13,16 @@ import LiveRadarPage from './pages/LiveRadarPage.jsx'
 import ForecastPage from './pages/ForecastPage.jsx'
 import AlertsPage from './pages/AlertsPage.jsx'
 import Atmosphere3DPage from './pages/Atmosphere3DPage.jsx'
+import DetailedAnalysisPage from './pages/DetailedAnalysisPage.jsx'
 import AuthPage from './pages/AuthPage.jsx'
+import WeatherConversationAssistant from './components/WeatherConversationAssistant.jsx'
+import SearchAutocomplete from './components/SearchAutocomplete.jsx'
+import CityBackground from './components/CityBackground.jsx'
 
 // Supabase Integration
 import { SupabaseProvider, useSupabase } from './context/SupabaseContext.jsx'
 import { signOutUser } from './lib/authHelpers.js'
+import { fetchWeatherByCoordinates as fetchWeatherByCoordinatesApi } from './lib/weatherApi.js'
 
 function AppContent() {
   const { currentUser, loadingUser, setAppUserId, setCurrentUser } = useSupabase()
@@ -26,6 +31,9 @@ function AppContent() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [location, setLocation] = useState('London')
   const [searchInput, setSearchInput] = useState('')
+  const [geolocationEnabled, setGeolocationEnabled] = useState(false)
+  const [geolocationLoading, setGeolocationLoading] = useState(false)
+  const [geolocationError, setGeolocationError] = useState(null)
   const [weatherData, setWeatherData] = useState(null)
   const [loadingWeather, setLoadingWeather] = useState(true)
   const [pageParams, setPageParams] = useState({})
@@ -33,6 +41,7 @@ function AppContent() {
 
   const pages = [
     { id: 'home', name: 'Home', icon: Home, component: HomePage },
+    { id: 'detailed-analysis', name: 'Detailed Analysis', icon: BarChart3, component: DetailedAnalysisPage },
     { id: 'ai-insights', name: 'AI Insights', icon: Brain, component: AIInsightsPage },
     { id: 'live-radar', name: 'Live Radar', icon: Radar, component: LiveRadarPage },
     { id: 'forecast', name: 'Forecast', icon: Calendar, component: ForecastPage },
@@ -53,7 +62,7 @@ function AppContent() {
       const geoData = await geoResponse.json()
       
       if (!geoData.results || geoData.results.length === 0) {
-        throw new Error('Location not found')
+        throw new Error("Location not found")
       }
 
       const { latitude, longitude, name, country } = geoData.results[0]
@@ -74,25 +83,94 @@ function AppContent() {
         timezone: weather.timezone
       })
     } catch (error) {
-      console.error('Error fetching weather:', error)
+      console.error("Error fetching weather:", error)
       setWeatherData(null)
     } finally {
       setLoadingWeather(false)
     }
   }
 
+  const fetchWeatherByCoordinates = async (latitude, longitude) => {
+    setGeolocationLoading(true)
+    try {
+      const weather = await fetchWeatherByCoordinatesApi(latitude, longitude)
+      setWeatherData({
+        location: weather.locationName,
+        latitude,
+        longitude,
+        current: weather.current,
+        hourly: weather.hourly,
+        daily: weather.daily,
+        timezone: weather.timezone
+      })
+      setLocation(weather.locationName)
+    } catch (error) {
+      console.error("Error fetching weather by coordinates:", error)
+      setWeatherData(null)
+      setGeolocationError("Could not fetch weather for your current location.")
+    } finally {
+      setGeolocationLoading(false)
+    }
+  }
+
   useEffect(() => {
-    // Fetch weather data on initial load, regardless of user login status
-    const defaultLocation = currentUser?.default_location || 'London'
-    setLocation(defaultLocation)
-    fetchWeather(defaultLocation)
-  }, [currentUser])
+    const fetchInitialWeather = async () => {
+      if (currentUser?.default_location) {
+        setLocation(currentUser.default_location)
+        await fetchWeather(currentUser.default_location)
+      } else if (geolocationEnabled && !geolocationError) {
+        // Geolocation already handled or in progress
+      } else {
+        // Default to London if no user default and geolocation not active
+        setLocation("London")
+        await fetchWeather("London")
+      }
+    }
+    fetchInitialWeather()
+  }, [currentUser, geolocationEnabled, geolocationError])
+
+  useEffect(() => {
+    if ("geolocation" in navigator) {
+      setGeolocationLoading(true)
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const { latitude, longitude } = position.coords
+          setGeolocationEnabled(true)
+          setGeolocationLoading(false)
+          setGeolocationError(null)
+          // Fetch weather based on coordinates
+          await fetchWeatherByCoordinates(latitude, longitude)
+        },
+        (error) => {
+          console.error("Geolocation error:", error)
+          setGeolocationEnabled(false)
+          setGeolocationLoading(false)
+          setGeolocationError(error.message)
+          // Fallback to default location if geolocation fails
+          if (!currentUser?.default_location) {
+            setLocation("London")
+            fetchWeather("London")
+          }
+        },
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+      )
+    } else {
+      setGeolocationEnabled(false)
+      setGeolocationError("Geolocation is not supported by your browser.")
+      // Fallback to default location if geolocation not supported
+      if (!currentUser?.default_location) {
+        setLocation("London")
+        fetchWeather("London")
+      }
+    }
+  }, []) // Run only once on component mount
+
 
   const handleSearch = (e) => {
     e.preventDefault()
     if (searchInput.trim()) {
-      setLocation(searchInput.trim())
-      setSearchInput('')
+      fetchWeather(searchInput.trim())
+      setSearchInput("")
       setMenuOpen(false)
     }
   }
@@ -110,7 +188,7 @@ function AppContent() {
       setAppUserId(null)
       setShowAuthPage(false)
     } catch (error) {
-      console.error('Error logging out:', error)
+      console.error("Error logging out:", error)
     }
   }
 
@@ -128,7 +206,7 @@ function AppContent() {
         <div className="flex flex-col items-center gap-4">
           <motion.div
             animate={{ rotate: 360 }}
-            transition={{ duration: 2, repeat: Infinity, ease: 'linear' }}
+            transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
           >
             <Sparkles className="w-12 h-12 text-primary" />
           </motion.div>
@@ -152,25 +230,28 @@ function AppContent() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 0.2 }}
               transition={{ duration: 2 }}
-              style={{ backgroundColor: 'var(--primary)' }}
+              style={{ backgroundColor: "var(--primary)" }}
             />
             <motion.div
               className="absolute inset-0"
               initial={{ opacity: 0 }}
               animate={{ opacity: 0.1 }}
               transition={{ duration: 3, delay: 0.5 }}
-              style={{ backgroundColor: 'var(--accent)' }}
+              style={{ backgroundColor: "var(--accent)" }}
             />
           </div>
 
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-background/80 border-b border-primary/30">
-        <div className="container mx-auto px-4 py-3">
+      <header className="sticky top-0 z-40 backdrop-blur-xl bg-background/80 border-b border-primary/30 relative overflow-hidden">
+        {/* City Background */}
+        <CityBackground location={location} className="z-0" />
+        <div className="container mx-auto px-4 py-3 relative z-10">
           <div className="flex items-center justify-between gap-4">
             {/* Logo */}
             <motion.div
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
-              className="flex items-center gap-2"
+              className="flex items-center gap-2 cursor-pointer"
+              onClick={() => navigateTo('home')}
             >
               <div className="relative">
                 <motion.div
@@ -180,7 +261,7 @@ function AppContent() {
                   transition={{
                     duration: 20,
                     repeat: Infinity,
-                    ease: 'linear',
+                    ease: "linear",
                   }}
                 >
                   <div className="w-10 h-10 rounded-full bg-primary/80 p-0.5">
@@ -199,21 +280,14 @@ function AppContent() {
             </motion.div>
 
             {/* Search - Desktop */}
-            <form onSubmit={handleSearch} className="hidden md:flex flex-1 max-w-md gap-2">
-              <div className="relative flex-1">
-                <MapPin className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input
-                  type="text"
-                  placeholder="Search location..."
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  className="pl-10 bg-card/50 border-purple-500/30"
-                />
-              </div>
-              <Button type="submit" size="icon" className="bg-primary hover:bg-primary/80">
-                <Search className="w-4 h-4" />
-              </Button>
-            </form>
+            <div className="hidden md:block flex-1 max-w-md">
+              <SearchAutocomplete 
+                onLocationSelect={(city) => {
+                  fetchWeather(city)
+                  setMenuOpen(false)
+                }} 
+              />
+            </div>
 
             {/* Quick Menu Button */}
             <Button
@@ -227,21 +301,14 @@ function AppContent() {
           </div>
 
           {/* Search - Mobile */}
-          <form onSubmit={handleSearch} className="md:hidden flex gap-2 mt-3">
-            <div className="relative flex-1">
-              <MapPin className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                type="text"
-                placeholder="Search location..."
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                className="pl-10 bg-card/50 border-purple-500/30"
-              />
-            </div>
-            <Button type="submit" size="icon" className="bg-primary hover:bg-primary/80">
-              <Search className="w-4 h-4" />
-            </Button>
-          </form>
+          <div className="md:hidden mt-3">
+            <SearchAutocomplete 
+              onLocationSelect={(city) => {
+                fetchWeather(city)
+                setMenuOpen(false)
+              }} 
+            />
+          </div>
         </div>
       </header>
 
@@ -257,10 +324,10 @@ function AppContent() {
               onClick={() => setMenuOpen(false)}
             />
             <motion.div
-              initial={{ x: '100%' }}
+              initial={{ x: "100%" }}
               animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              exit={{ x: "100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 200 }}
               className="fixed right-0 top-0 bottom-0 w-80 bg-card border-l border-primary/30 z-50 overflow-y-auto"
             >
               <div className="p-6">
@@ -279,7 +346,7 @@ function AppContent() {
                         <User className="w-5 h-5 text-primary" />
                       </div>
                       <div className="flex-1">
-                        <p className="font-semibold text-sm">{currentUser.full_name || 'User'}</p>
+                        <p className="font-semibold text-sm">{currentUser.full_name || "User"}</p>
                         <p className="text-xs text-muted-foreground">{currentUser.email}</p>
                         {!currentUser.email_verified && (
                           <Badge variant="outline" className="mt-1 text-[10px] border-yellow-500/50 text-yellow-500">
@@ -327,33 +394,15 @@ function AppContent() {
                         onClick={() => navigateTo(page.id)}
                         className={`w-full flex items-center gap-3 p-4 rounded-lg transition-all ${
                           isActive
-                            ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/50'
-                            : 'bg-card hover:bg-primary/10 border border-primary/20'
+                            ? "bg-primary/20 text-primary"
+                            : "hover:bg-primary/10"
                         }`}
                       >
                         <Icon className="w-5 h-5" />
-                        <span className="font-medium">{page.name}</span>
-                        {isActive && (
-                          <motion.div
-                            layoutId="activeIndicator"
-                            className="ml-auto w-2 h-2 rounded-full bg-white"
-                          />
-                        )}
+                        <span>{page.name}</span>
                       </motion.button>
                     )
                   })}
-                </div>
-
-                {/* Footer in menu */}
-                <div className="mt-8 pt-6 border-t border-primary/20">
-                  <p className="text-sm text-center text-muted-foreground">
-                    Powered by <span className="text-primary font-semibold">NeoDalsi AI</span>
-                  </p>
-                  <p className="text-xs text-center text-muted-foreground mt-1">
-                    <a href="https://www.neodalsi.com" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
-                      www.neodalsi.com
-                    </a>
-                  </p>
                 </div>
               </div>
             </motion.div>
@@ -361,8 +410,7 @@ function AppContent() {
         )}
       </AnimatePresence>
 
-      {/* Page Content with Animations */}
-      <main className="container mx-auto px-4 py-6">
+      <main className="container mx-auto px-4 py-8">
         <AnimatePresence mode="wait">
           <motion.div
             key={currentPage}
@@ -371,29 +419,26 @@ function AppContent() {
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.3 }}
           >
-            <CurrentPageComponent 
-              weatherData={weatherData} 
-              loading={loadingWeather}
-              location={location}
-              coordinates={weatherData ? { latitude: weatherData.latitude, longitude: weatherData.longitude } : null}
-              navigateTo={navigateTo}
-              pageParams={pageParams}
-              currentUser={currentUser}
-            />
+            <CurrentPageComponent weatherData={weatherData} loading={loadingWeather} navigateTo={navigateTo} pageParams={pageParams} />
           </motion.div>
         </AnimatePresence>
       </main>
+
+      {/* Weather Conversation Assistant */}
+      <WeatherConversationAssistant 
+        weatherData={weatherData}
+        currentUser={currentUser}
+        location={location}
+      />
     </div>
   )
 }
 
-function App() {
+export default function App() {
   return (
     <SupabaseProvider>
       <AppContent />
     </SupabaseProvider>
   )
 }
-
-export default App
 

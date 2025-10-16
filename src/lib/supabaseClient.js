@@ -278,3 +278,230 @@ export async function getUserActivity(userId, limit = 50) {
   return { data, error }
 }
 
+
+
+/**
+ * Guest User Conversation Functions
+ */
+
+// Save guest conversation message
+export async function saveGuestConversation(fingerprint, role, content, weatherContext = null, sessionId = null) {
+  const { data, error } = await supabase
+    .from('guest_conversations')
+    .insert({
+      guest_fingerprint: fingerprint,
+      guest_ip: null, // Can be populated server-side if needed
+      session_id: sessionId,
+      role,
+      content,
+      weather_context: weatherContext
+    })
+    .select()
+    .single()
+
+  if (error) {
+    console.error('Error saving guest conversation:', error)
+    return null
+  }
+
+  return data
+}
+
+// Get guest conversation history
+export async function getGuestConversations(fingerprint, limit = 50) {
+  const { data, error } = await supabase
+    .from('guest_conversations')
+    .select('*')
+    .eq('guest_fingerprint', fingerprint)
+    .order('created_at', { ascending: true })
+    .limit(limit)
+
+  if (error) {
+    console.error('Error fetching guest conversations:', error)
+    return []
+  }
+
+  return data || []
+}
+
+// Get guest message count
+export async function getGuestMessageCount(fingerprint) {
+  const { data, error } = await supabase
+    .from('guest_message_counts')
+    .select('total_messages, is_blocked')
+    .eq('guest_fingerprint', fingerprint)
+    .single()
+
+  if (error) {
+    // If no record exists, return 0
+    if (error.code === 'PGRST116') {
+      return { total_messages: 0, is_blocked: false }
+    }
+    console.error('Error fetching guest message count:', error)
+    return { total_messages: 0, is_blocked: false }
+  }
+
+  return data
+}
+
+// Increment guest message count
+export async function incrementGuestMessageCount(fingerprint, ip = null) {
+  const { data, error } = await supabase.rpc('increment_guest_message_count', {
+    p_fingerprint: fingerprint,
+    p_ip: ip
+  })
+
+  if (error) {
+    console.error('Error incrementing guest message count:', error)
+    return 0
+  }
+
+  return data
+}
+
+/**
+ * Registered User Conversation Functions
+ */
+
+// Save registered user conversation message
+export async function saveRegisteredUserConversation(userId, role, content, weatherContext = null) {
+  const { data, error } = await supabase
+    .from('registered_user_conversations')
+    .insert({
+      user_id: userId,
+      role,
+      content,
+      weather_context: weatherContext
+    })
+    .select()
+    .single()
+
+  if (error) {
+    console.error('Error saving registered user conversation:', error)
+    return null
+  }
+
+  return data
+}
+
+// Get registered user conversation history
+export async function getRegisteredUserConversations(userId, limit = 100) {
+  const { data, error } = await supabase
+    .from('registered_user_conversations')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: true })
+    .limit(limit)
+
+  if (error) {
+    console.error('Error fetching registered user conversations:', error)
+    return []
+  }
+
+  return data || []
+}
+
+// Get registered user message count
+export async function getRegisteredUserMessageCount(userId) {
+  const { data, error } = await supabase
+    .from('registered_user_message_counts')
+    .select('total_messages')
+    .eq('user_id', userId)
+    .single()
+
+  if (error) {
+    // If no record exists, return 0
+    if (error.code === 'PGRST116') {
+      return { total_messages: 0 }
+    }
+    console.error('Error fetching registered user message count:', error)
+    return { total_messages: 0 }
+  }
+
+  return data
+}
+
+// Increment registered user message count
+export async function incrementRegisteredUserMessageCount(userId) {
+  const { data, error } = await supabase.rpc('increment_registered_user_message_count', {
+    p_user_id: userId
+  })
+
+  if (error) {
+    console.error('Error incrementing registered user message count:', error)
+    return 0
+  }
+
+  return data
+}
+
+/**
+ * Weather Notification History Functions
+ */
+
+// Check if notification already sent and acknowledged
+export async function checkNotificationSent(locationName, weatherCondition, notificationDate, userId, guestFingerprint) {
+  const { data, error } = await supabase.rpc('check_notification_sent', {
+    p_location_name: locationName,
+    p_weather_condition: weatherCondition,
+    p_notification_date: notificationDate,
+    p_user_id: userId,
+    p_guest_fingerprint: guestFingerprint
+  })
+
+  if (error) {
+    console.error('Error checking notification sent:', error)
+    return false
+  }
+
+  return data
+}
+
+// Save notification history
+export async function saveNotificationHistory(userId, guestFingerprint, locationName, weatherCondition, notificationDate, message) {
+  const { data, error } = await supabase
+    .from('weather_notification_history')
+    .insert({
+      user_id: userId,
+      guest_fingerprint: guestFingerprint,
+      location_name: locationName,
+      weather_condition: weatherCondition,
+      notification_date: notificationDate,
+      notification_message: message
+    })
+    .select()
+    .single()
+
+  if (error) {
+    // Ignore duplicate key errors (notification already exists)
+    if (error.code === '23505') {
+      console.log('Notification already recorded')
+      return null
+    }
+    console.error('Error saving notification history:', error)
+    return null
+  }
+
+  return data
+}
+
+// Acknowledge notification
+export async function acknowledgeNotification(notificationId) {
+  const { data, error } = await supabase
+    .from('weather_notification_history')
+    .update({
+      is_acknowledged: true,
+      acknowledged_at: new Date().toISOString()
+    })
+    .eq('id', notificationId)
+    .select()
+    .single()
+
+  if (error) {
+    console.error('Error acknowledging notification:', error)
+    return null
+  }
+
+  return data
+}
+

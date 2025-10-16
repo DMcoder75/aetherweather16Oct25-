@@ -173,14 +173,17 @@ Provide:
 Format as concise bullet points.`
 
   try {
-    const response = await dalsiaiGenerateText(prompt, 300)
+    console.log("AI Analysis Prompt:", prompt);
+    const response = await dalsiaiGenerateText(prompt, 300);
+    console.log("AI Analysis Raw Response:", response);
     return {
       events: events,
       aiAnalysis: response && response.response ? response.response : 'Analysis unavailable',
       summary: generateEventSummary(events)
     }
   } catch (error) {
-    console.error('Error generating AI event forecast:', error)
+    console.error("Error generating AI event forecast:", error);
+    console.log("AI Analysis Prompt that caused error:", prompt);
     return {
       events: events,
       aiAnalysis: 'AI analysis temporarily unavailable',

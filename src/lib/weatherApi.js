@@ -213,3 +213,97 @@ export function detectRapidWeatherChanges(hourlyData, hoursAhead = 24) {
   return changes;
 }
 
+
+
+/**
+ * Fetch comprehensive weather data for a location using coordinates
+ * @param {number} latitude - Latitude
+ * @param {number} longitude - Longitude
+ * @returns {Promise<Object>} Complete weather data
+ */
+export async function fetchWeatherByCoordinates(latitude, longitude) {
+  try {
+    const params = new URLSearchParams({
+      latitude: latitude.toString(),
+      longitude: longitude.toString(),
+      current: [
+        'temperature_2m',
+        'relative_humidity_2m',
+        'apparent_temperature',
+        'is_day',
+        'precipitation',
+        'rain',
+        'showers',
+        'snowfall',
+        'weather_code',
+        'cloud_cover',
+        'pressure_msl',
+        'surface_pressure',
+        'wind_speed_10m',
+        'wind_direction_10m',
+        'wind_gusts_10m'
+      ].join(','),
+      hourly: [
+        'temperature_2m',
+        'relative_humidity_2m',
+        'dew_point_2m',
+        'apparent_temperature',
+        'precipitation_probability',
+        'precipitation',
+        'rain',
+        'showers',
+        'snowfall',
+        'weather_code',
+        'cloud_cover',
+        'visibility',
+        'wind_speed_10m',
+        'wind_direction_10m',
+        'uv_index'
+      ].join(','),
+      daily: [
+        'weather_code',
+        'temperature_2m_max',
+        'temperature_2m_min',
+        'apparent_temperature_max',
+        'apparent_temperature_min',
+        'sunrise',
+        'sunset',
+        'daylight_duration',
+        'sunshine_duration',
+        'uv_index_max',
+        'precipitation_sum',
+        'rain_sum',
+        'showers_sum',
+        'snowfall_sum',
+        'precipitation_hours',
+        'precipitation_probability_max',
+        'wind_speed_10m_max',
+        'wind_gusts_10m_max',
+        'wind_direction_10m_dominant'
+      ].join(','),
+      timezone: 'auto',
+      forecast_days: 14
+    });
+
+    const response = await fetch(`${WEATHER_API}?${params.toString()}`);
+    const data = await response.json();
+
+    // Geocoding to get location name from coordinates
+    const geoResponse = await fetch(
+      `${GEOCODING_API}?latitude=${latitude}&longitude=${longitude}&count=1&language=en&format=json`
+    );
+    const geoData = await geoResponse.json();
+
+    let locationName = 'Unknown Location';
+    if (geoData.results && geoData.results.length > 0) {
+      const { name, country } = geoData.results[0];
+      locationName = `${name}, ${country}`;
+    }
+
+    return { ...data, locationName };
+  } catch (error) {
+    console.error('Error fetching weather data by coordinates:', error);
+    throw error;
+  }
+}
+

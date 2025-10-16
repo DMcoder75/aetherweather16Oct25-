@@ -6,6 +6,8 @@ import { Badge } from '@/components/ui/badge.jsx'
 import { dalsiaiGenerateText } from '../lib/dalsiApi.js'
 import { generateEventBasedForecast } from '../lib/eventBasedAnalysis.js'
 import { generateClothingRecommendations, findOptimalTimeWindows, analyzeWeatherVolatility } from '../lib/weatherAnalysis.js'
+import AIVisualConditionAnalysis from '../components/AIVisualConditionAnalysis.jsx'
+import VisualConditionAnalysis from '../components/VisualConditionAnalysis.jsx'
 
 function HomePage({ weatherData, loading, location, navigateTo }) {
   const [aiInsight, setAiInsight] = useState('')
@@ -202,22 +204,25 @@ function HomePage({ weatherData, loading, location, navigateTo }) {
             </div>
           </CardHeader>
           <CardContent className="relative">
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ delay: 0.2 }}
-              className="mb-4"
-            >
-              <div className="text-5xl md:text-6xl font-bold text-primary">
-                {current.temperature_2m.toFixed(1)}°C
-              </div>
-              <div className="text-sm text-muted-foreground mt-1">
-                Feels like {current.apparent_temperature.toFixed(1)}°C
-              </div>
-            </motion.div>
+            <div className="flex flex-col lg:flex-row gap-6">
+              {/* Left side: Temperature and Stats */}
+              <div className="flex-1">
+                <motion.div
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ delay: 0.2 }}
+                  className="mb-4"
+                >
+                  <div className="text-5xl md:text-6xl font-bold text-primary">
+                    {current.temperature_2m.toFixed(1)}°C
+                  </div>
+                  <div className="text-sm text-muted-foreground mt-1">
+                    Feels like {current.apparent_temperature.toFixed(1)}°C
+                  </div>
+                </motion.div>
 
-            {/* Quick Stats Grid - Mobile First */}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                {/* Quick Stats Grid - Mobile First */}
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
               <StatCard
                 icon={<Droplets className="w-4 h-4 text-primary" />}
                 label="Humidity"
@@ -254,6 +259,35 @@ function HomePage({ weatherData, loading, location, navigateTo }) {
                 value={new Date(daily.sunset[0]).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                 delay={0.8}
               />
+                </div>
+              </div>
+
+              {/* Right side: Next 5 Hours */}
+              <div className="lg:w-80 shrink-0">
+                <h3 className="text-lg font-semibold mb-3 text-foreground">Next 5 Hours:</h3>
+                <div className="flex lg:flex-col gap-3 overflow-x-auto lg:overflow-x-visible pb-2 lg:pb-0">
+                  {weatherData.hourly.time.slice(0, 5).map((time, index) => {
+                    const hour = new Date(time)
+                    const temp = weatherData.hourly.temperature_2m[index]
+                    return (
+                      <motion.div
+                        key={index}
+                        initial={{ opacity: 0, x: 20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.3 + index * 0.1 }}
+                        className="flex items-center justify-between gap-4 p-3 rounded-lg bg-background/50 border border-primary/20 min-w-[200px] lg:min-w-0"
+                      >
+                        <div className="text-sm text-muted-foreground whitespace-nowrap">
+                          {hour.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                        <div className="text-lg font-bold text-primary">
+                          {temp.toFixed(0)}°C
+                        </div>
+                      </motion.div>
+                    )
+                  })}
+                </div>
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -353,6 +387,16 @@ function HomePage({ weatherData, loading, location, navigateTo }) {
         </motion.div>
       )}
 
+      {/* AI Visual Condition Analysis */}
+      <motion.div variants={itemVariants}>
+        <AIVisualConditionAnalysis weatherData={weatherData} />
+      </motion.div>
+
+      {/* Visual Condition Analysis (Hexagonal Metric Matrix) */}
+      <motion.div variants={itemVariants}>
+        <VisualConditionAnalysis weatherData={weatherData} />
+      </motion.div>
+
       {/* Rapid Weather Changes */}
       {rapidChanges.length > 0 && (
         <motion.div variants={itemVariants}>
@@ -419,6 +463,49 @@ function HomePage({ weatherData, loading, location, navigateTo }) {
             description={`Sunset: ${new Date(daily.sunset[0]).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`}
           />
         </div>
+      </motion.div>
+
+      {/* Hourly Temperature Chart */}
+      <motion.div variants={itemVariants}>
+        <Card className="border-primary/30 bg-card/80 backdrop-blur-sm">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Thermometer className="w-5 h-5 text-primary" />
+              <CardTitle>Hourly Temperature Today</CardTitle>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="relative h-48 overflow-x-auto">
+              <div className="flex items-end justify-between h-full gap-2 min-w-max px-2">
+                {weatherData.hourly.time.slice(0, 24).map((time, index) => {
+                  const temp = weatherData.hourly.temperature_2m[index]
+                  const maxTemp = Math.max(...weatherData.hourly.temperature_2m.slice(0, 24))
+                  const minTemp = Math.min(...weatherData.hourly.temperature_2m.slice(0, 24))
+                  const tempRange = maxTemp - minTemp
+                  const height = tempRange > 0 ? ((temp - minTemp) / tempRange) * 100 : 50
+                  const hour = new Date(time)
+                  
+                  return (
+                    <div key={index} className="flex flex-col items-center gap-2 flex-1 min-w-[40px]">
+                      <div className="text-xs font-semibold text-primary">
+                        {temp.toFixed(0)}°
+                      </div>
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: `${height}%` }}
+                        transition={{ delay: index * 0.02, duration: 0.5 }}
+                        className="w-full bg-gradient-to-t from-primary/60 to-primary rounded-t-sm min-h-[20px]"
+                      />
+                      <div className="text-xs text-muted-foreground">
+                        {hour.getHours().toString().padStart(2, '0')}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </motion.div>
 
       {/* Quick Forecast */}

@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { Layers, Cloud, Wind, Droplets, Thermometer, Eye } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card.jsx'
 import { Badge } from '@/components/ui/badge.jsx'
+import Atmosphere3DVisualization from '@/components/Atmosphere3DVisualization.jsx'
 
 function Atmosphere3DPage({ weatherData, loading, location }) {
   if (loading) {
@@ -62,65 +63,7 @@ function Atmosphere3DPage({ weatherData, loading, location }) {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="aspect-video bg-gradient-to-b from-purple-950 via-purple-900 to-red-950 rounded-lg border border-purple-500/20 flex items-center justify-center relative overflow-hidden">
-            {/* Animated 3D atmosphere effect */}
-            <motion.div
-              animate={{ 
-                y: [-20, 20, -20],
-                opacity: [0.3, 0.6, 0.3]
-              }}
-              transition={{ 
-                duration: 6, 
-                repeat: Infinity,
-                ease: "easeInOut"
-              }}
-              className="absolute top-0 left-0 right-0 h-1/3 bg-gradient-to-b from-purple-500/30 to-transparent"
-            />
-            <motion.div
-              animate={{ 
-                y: [20, -20, 20],
-                opacity: [0.4, 0.7, 0.4]
-              }}
-              transition={{ 
-                duration: 8, 
-                repeat: Infinity,
-                ease: "easeInOut",
-                delay: 1
-              }}
-              className="absolute top-1/3 left-0 right-0 h-1/3 bg-gradient-to-b from-pink-500/20 to-transparent"
-            />
-            <motion.div
-              animate={{ 
-                y: [-10, 10, -10],
-                opacity: [0.5, 0.8, 0.5]
-              }}
-              transition={{ 
-                duration: 10, 
-                repeat: Infinity,
-                ease: "easeInOut",
-                delay: 2
-              }}
-              className="absolute bottom-0 left-0 right-0 h-1/3 bg-gradient-to-t from-red-500/20 to-transparent"
-            />
-            
-            <div className="relative z-10 text-center">
-              <motion.div
-                animate={{ 
-                  rotateY: 360,
-                  scale: [1, 1.1, 1]
-                }}
-                transition={{ 
-                  rotateY: { duration: 20, repeat: Infinity, ease: "linear" },
-                  scale: { duration: 4, repeat: Infinity, ease: "easeInOut" }
-                }}
-                className="mb-4"
-              >
-                <Layers className="w-20 h-20 text-purple-400 mx-auto" />
-              </motion.div>
-              <p className="text-lg font-semibold text-purple-200">3D Atmospheric Model</p>
-              <p className="text-sm text-muted-foreground mt-2">Interactive layer visualization</p>
-            </div>
-          </div>
+          <Atmosphere3DVisualization weatherData={weatherData} />
         </CardContent>
       </Card>
 
